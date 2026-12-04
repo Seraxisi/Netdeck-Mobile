@@ -15,6 +15,16 @@
 
 </div>
 
+<div align="center">
+  <img src="docs/img/main.jpg" width="31%" alt="Главный экран: подключение, трафик, внешний IP, пинг" />
+  <img src="docs/img/settings.jpg" width="31%" alt="Настройки: защита от утечек, маршрутизация, автопереключение" />
+  <img src="docs/img/autoswitch.jpg" width="31%" alt="Автопереключение упавшего сервера в той же стране" />
+  <br />
+  <img src="docs/img/gateway.jpg" width="31%" alt="Gateway: отдать или взять интернет через VPN" />
+  <img src="docs/img/privacy.jpg" width="31%" alt="Приватность: SOCKS5 для подписки, скрытие модели телефона, свой HWID" />
+  <img src="docs/img/more.jpg" width="31%" alt="Резервная копия, обновления, журнал событий, лицензии" />
+</div>
+
 > **Статус: разработка (бета).** Исходный код закрыт. Этот репозиторий нужен для выпусков (APK), описания и сообщений об ошибках.
 
 ## Что умеет
