@@ -1,0 +1,29 @@
+name: Telegram
+
+# При публикации релиза: список изменений в канал, под ним APK (для Android).
+# Секреты репозитория: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (@NetDecks). Бот — администратор канала.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Тег релиза, который отправить в канал заново (например v1.0.2)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Отправить в канал
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: python3 scripts/tg_release.py
