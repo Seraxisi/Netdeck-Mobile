@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Публикует выпуск в Telegram-канал: список изменений, а под ним файл APK (Android).
+"""Публикует выпуск в Telegram-канал одним постом: файл APK (Android) со списком изменений в подписи; для Windows сообщение со ссылкой.
 
 Запускается из workflow при публикации релиза (или вручную по тегу). Берёт описание релиза через API,
 оставляет в нём только то, что нужно пользователям (без SHA-256, отпечатков и таблиц исходников),
@@ -50,7 +50,8 @@ def windows_body(body):
     return body[i:] if i >= 0 else body
 
 
-def build_text(tag, name, body, url):
+def build_parts(tag, name, body, url):
+    """Заголовок, основной текст и строка со ссылкой: из них собирается и сообщение, и подпись к файлу."""
     is_win = tag.startswith("win-v")
     ver = tag.split("v", 1)[1] if "v" in tag else tag
     if is_win:
@@ -60,7 +61,27 @@ def build_text(tag, name, body, url):
     else:
         head = f"<b>NetDeck Mobile {html.escape(ver, quote=False)}</b>"
     link = f'<a href="{url}">Страница выпуска</a>'
-    return f"{head}\n\n{md_to_html(body)}\n\n{'⬇️ Скачать: ' if is_win else ''}{link}"
+    return head, md_to_html(body), (("⬇️ Скачать: " if is_win else "") + link)
+
+
+def build_text(tag, name, body, url):
+    head, main, link = build_parts(tag, name, body, url)
+    return f"{head}\n\n{main}\n\n{link}"
+
+
+def build_caption(head, main, link, limit=tg_post.CAPTION_MAX):
+    """Подпись к файлу (у Telegram не больше 1024 знаков): если список изменений длиннее, строки с конца отбрасываются
+    целиком (теги не рвутся), добавляется «…», ссылка на страницу выпуска остаётся."""
+    def join(lines):
+        return f"{head}\n\n" + "\n".join(lines) + f"\n\n{link}"
+    lines = main.splitlines()
+    if len(join(lines)) <= limit:
+        return join(lines)
+    while lines and len(join(lines + ["…"])) > limit:
+        lines.pop()
+        while lines and not lines[-1].strip():
+            lines.pop()
+    return join(lines + ["…"])
 
 
 def fetch(url, dest):
@@ -78,20 +99,15 @@ def main():
         raw = subprocess.run(["gh", "api", f"repos/{os.environ['REPO']}/releases/tags/{tag}"],
                              check=True, capture_output=True, text=True).stdout
         rel = json.loads(raw)
-    text = build_text(tag, rel.get("name") or tag, rel.get("body") or "", rel["html_url"])
-    for part in tg_post.split(text):
-        print("message_id:", tg_post.call("sendMessage", {"chat_id": tg_post.CHAT, "parse_mode": "HTML", "text": part,
-                                                          "disable_notification": tg_post.SILENT,
-                                                          "disable_web_page_preview": True}).get("message_id"))
-    if tag.startswith("win-v"):
-        return  # установщик Windows больше 50 МБ: в канале только ссылка
-    apks = [a for a in rel.get("assets", []) if a["name"].endswith(".apk")]
-    if not apks:
-        print("APK в релизе нет, файл не отправляю")
-        return
-    apk = apks[0]
-    if apk["size"] > MAX_FILE:
-        print("APK больше 50 МБ, в канале только ссылка")
+    head, main, link = build_parts(tag, rel.get("name") or tag, rel.get("body") or "", rel["html_url"])
+    apks = [a for a in rel.get("assets", []) if a["name"].endswith(".apk")] if not tag.startswith("win-v") else []
+    apk = apks[0] if apks and apks[0]["size"] <= MAX_FILE else None
+    if apk is None:
+        # файла нет или он больше 50 МБ (Windows): только сообщение со ссылкой
+        for part in tg_post.split(f"{head}\n\n{main}\n\n{link}"):
+            print("message_id:", tg_post.call("sendMessage", {"chat_id": tg_post.CHAT, "parse_mode": "HTML", "text": part,
+                                                              "disable_notification": tg_post.SILENT,
+                                                              "disable_web_page_preview": True}).get("message_id"))
         return
     os.makedirs("/tmp/tgdoc", exist_ok=True)
     path = os.path.join("/tmp/tgdoc", apk["name"])
@@ -103,7 +119,9 @@ def main():
         got = hashlib.sha256(open(path, "rb").read()).hexdigest()
         if want != got:
             sys.exit("SHA-256 файла не совпадает с .sha256: в канал не отправляю")
-    print("message_id:", tg_post.call("sendDocument", {"chat_id": tg_post.CHAT, "disable_notification": str(tg_post.SILENT).lower()},
+    # один пост: файл APK, а список изменений в его подписи
+    print("message_id:", tg_post.call("sendDocument", {"chat_id": tg_post.CHAT, "parse_mode": "HTML", "caption": build_caption(head, main, link),
+                                                       "disable_notification": str(tg_post.SILENT).lower()},
                                       {"document": path}).get("message_id"))
 
 
